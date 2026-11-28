@@ -48,6 +48,9 @@ impl ClientShellState {
 
     fn selected_index_for_settings_section(&self, section: ClientSettingsSection) -> usize {
         match section {
+            ClientSettingsSection::Language => {
+                usize::from(self.config.language == Language::Chinese)
+            }
             ClientSettingsSection::Theme => theme_index(&self.config.theme_name),
             ClientSettingsSection::Indicators => indicator_index(self.config.status_indicators),
             ClientSettingsSection::Sound => usize::from(!self.config.sound_enabled),
@@ -98,7 +101,9 @@ impl ClientShellState {
         match self.overlay.as_ref() {
             Some(ClientShellOverlay::Settings(settings)) => match settings.section {
                 ClientSettingsSection::Theme => crate::config::THEME_NAMES.len(),
-                ClientSettingsSection::Indicators | ClientSettingsSection::Sound => 2,
+                ClientSettingsSection::Language
+                | ClientSettingsSection::Indicators
+                | ClientSettingsSection::Sound => 2,
                 ClientSettingsSection::Toast => 4,
                 ClientSettingsSection::Integrations => settings.integrations.len(),
             },
@@ -169,10 +174,15 @@ impl ClientShellState {
         edit: crate::config::ConfigEdit<'_>,
         outcome: &mut ClientShellInput,
     ) -> bool {
-        if let Err(error) = crate::config::write_edit(edit) {
+        if let Err(error) = crate::config::write_edit(&self.config.local_config_path, edit) {
             self.set_endpoint_error(error);
             outcome.repaint = true;
             return false;
+        }
+        if let crate::config::ConfigEdit::Language(language) = edit {
+            self.config.language = language;
+            outcome.repaint = true;
+            return true;
         }
         self.reload_client_config();
         self.push_endpoint_method_with_kind(
@@ -193,6 +203,11 @@ impl ClientShellState {
         let section = settings.section;
         let selected = settings.selected;
         match section {
+            ClientSettingsSection::Language => {
+                if let Some(&language) = Language::ALL.get(selected) {
+                    self.save_settings_edit(crate::config::ConfigEdit::Language(language), outcome);
+                }
+            }
             ClientSettingsSection::Theme => {
                 let Some(name) = crate::config::THEME_NAMES.get(selected).copied() else {
                     return;

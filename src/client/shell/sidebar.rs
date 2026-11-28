@@ -220,7 +220,7 @@ pub(crate) fn render_sidebar(
         workspace_area.x,
         workspace_area.y,
         workspace_area.width,
-        " spaces",
+        config.language.text(" spaces"),
         Style::default()
             .fg(palette.overlay0)
             .add_modifier(Modifier::BOLD),
@@ -247,7 +247,7 @@ pub(crate) fn render_sidebar(
                         workspace,
                         displayed_workspace_status(snapshot, workspace, state.collapsed_groups),
                         entry.indented,
-                        &config.spaces,
+                        config,
                     )
                     .len()
                     .max(1)
@@ -304,7 +304,7 @@ pub(crate) fn render_sidebar(
             continue;
         };
         let status = displayed_workspace_status(snapshot, workspace, state.collapsed_groups);
-        let rows = workspace_rows(workspace, status, entry.indented, &config.spaces);
+        let rows = workspace_rows(workspace, status, entry.indented, config);
         let row_height = (rows.len().max(1).min(u16::MAX as usize) as u16).min(body.height);
         if y.saturating_add(row_height) > body.bottom() {
             break;
@@ -388,7 +388,7 @@ pub(crate) fn render_sidebar(
             workspace_area.x,
             footer_y,
             workspace_area.width,
-            " new",
+            config.language.text(" new"),
             Style::default().fg(palette.overlay0),
         );
         let attention = super::super::global_menu::global_menu_attention(snapshot);
@@ -416,7 +416,7 @@ pub(crate) fn render_sidebar(
                 start_x.saturating_add(2),
                 footer_y,
                 4,
-                "menu",
+                config.language.text("menu"),
                 Style::default().fg(palette.overlay0),
             );
         } else {
@@ -424,7 +424,7 @@ pub(crate) fn render_sidebar(
                 buffer,
                 workspace_area,
                 footer_y,
-                "menu",
+                config.language.text("menu"),
                 Style::default().fg(palette.overlay0),
             );
         }
@@ -664,7 +664,7 @@ pub(in crate::client::shell) fn workspace_rows(
     workspace: &ClientShellWorkspace,
     status: crate::api::schema::AgentStatus,
     indented: bool,
-    config: &SpacesSidebarConfig,
+    config: &ClientShellConfig,
 ) -> Vec<Vec<crate::ui::ResolvedToken>> {
     let label = if indented && !workspace.custom_label {
         workspace
@@ -677,11 +677,12 @@ pub(in crate::client::shell) fn workspace_rows(
     };
     let token_values = workspace.tokens.iter().cloned().collect::<HashMap<_, _>>();
     crate::ui::sidebar_space_rows(
-        config,
+        &config.spaces,
         crate::ui::SpaceTokenContext {
             workspace: label,
             branch: workspace.branch.as_deref(),
             state_text: status_text(status),
+            display_state_text: config.language.text(status_text(status)),
             ahead_behind: workspace.git_ahead_behind,
             tokens: &token_values,
             suppress_git_details: indented,

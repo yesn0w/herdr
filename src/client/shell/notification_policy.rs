@@ -224,7 +224,11 @@ impl ClientShellState {
                 crate::config::ToastDelivery::Herdr => {}
                 crate::config::ToastDelivery::Terminal if !suppress_external => {
                     effects.push(ClientShellNotificationEffect::Terminal {
-                        title: pending.event.title,
+                        title: super::notifications::notification_title(
+                            &pending.event,
+                            self.config.language,
+                        )
+                        .into_owned(),
                         body: pending.event.body,
                     });
                 }
@@ -240,7 +244,11 @@ impl ClientShellState {
                         })
                     });
                     effects.push(ClientShellNotificationEffect::System {
-                        title: pending.event.title,
+                        title: super::notifications::notification_title(
+                            &pending.event,
+                            self.config.language,
+                        )
+                        .into_owned(),
                         body: pending.event.body,
                         #[cfg(windows)]
                         target,

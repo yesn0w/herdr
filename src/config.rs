@@ -1,6 +1,8 @@
 use crossterm::event::{KeyCode, KeyModifiers};
 
 mod io;
+mod language;
+pub use language::Language;
 mod keybinds;
 mod model;
 mod sidebar;

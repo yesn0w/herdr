@@ -1,9 +1,11 @@
+use crate::config::Language;
 use ratatui::{
     layout::Rect,
     style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Paragraph, Wrap},
 };
+use unicode_width::UnicodeWidthStr;
 
 use crate::app::state::{Palette, ProductAnnouncementState, ReleaseNotesState};
 
@@ -22,21 +24,21 @@ fn release_notes_inline_spans<'a>(
     while let Some(start) = remaining.find('`') {
         let (before, after_start) = remaining.split_at(start);
         if !before.is_empty() {
-            width += before.chars().count();
+            width += before.width();
             spans.push(Span::styled(before.to_string(), base_style));
         }
 
         let after_start = &after_start[1..];
         let Some(end) = after_start.find('`') else {
             let literal = format!("`{after_start}");
-            width += literal.chars().count();
+            width += literal.width();
             spans.push(Span::styled(literal, base_style));
             remaining = "";
             break;
         };
 
         let (code, after_end) = after_start.split_at(end);
-        width += code.chars().count();
+        width += code.width();
         if !code.is_empty() {
             // Keep short config examples together when Paragraph wraps.
             // Snippets like `new_tab = "prefix+c"` read poorly when they
@@ -52,7 +54,7 @@ fn release_notes_inline_spans<'a>(
     }
 
     if !remaining.is_empty() {
-        width += remaining.chars().count();
+        width += remaining.width();
         spans.push(Span::styled(remaining.to_string(), base_style));
     }
 
@@ -83,7 +85,7 @@ pub(crate) fn release_notes_lines<'a>(body: &'a str, p: &Palette) -> Vec<(usize,
             let code_bg = p.surface1;
             let gutter_style = Style::default().fg(p.accent).bg(code_bg);
             let code_style = Style::default().fg(p.text).bg(code_bg);
-            let width = 2 + trimmed.chars().count();
+            let width = 2 + trimmed.width();
             let mut spans = vec![
                 Span::styled("▏", gutter_style),
                 Span::styled(" ", code_style),
@@ -106,7 +108,7 @@ pub(crate) fn release_notes_lines<'a>(body: &'a str, p: &Palette) -> Vec<(usize,
                 lines.push((0, Line::raw("")));
                 continue;
             }
-            let width = 1 + text.chars().count();
+            let width = 1 + text.width();
             lines.push((
                 width,
                 Line::from(vec![
@@ -143,6 +145,7 @@ pub(crate) fn release_notes_lines<'a>(body: &'a str, p: &Palette) -> Vec<(usize,
 
 fn release_notes_preview_line_entries<'a>(
     install_command: &str,
+    language: Language,
     p: &Palette,
 ) -> Vec<(usize, Line<'a>)> {
     let title_style = Style::default().fg(p.text).add_modifier(Modifier::BOLD);
@@ -151,21 +154,27 @@ fn release_notes_preview_line_entries<'a>(
         .fg(p.accent)
         .bg(p.surface0)
         .add_modifier(Modifier::BOLD);
-    let instruction = crate::update::update_install_instruction(install_command);
+    let instruction = match language {
+        Language::English => crate::update::update_install_instruction(install_command),
+        Language::Chinese if install_command == crate::update::NIX_UPDATE_COMMAND => {
+            "断开连接，通过 Nix 更新，再启动 Herdr 重新连接".to_owned()
+        }
+        Language::Chinese => format!("断开连接，运行 `{install_command}`，再启动 Herdr 重新连接"),
+    };
     let (instruction_width, mut instruction_spans) =
         release_notes_inline_spans(&instruction, text_style, inline_code_style);
     instruction_spans.insert(0, Span::raw(" "));
 
     vec![
         (
-            15,
+            2 + language.text(" update ready").width(),
             Line::from(vec![
                 Span::raw(" "),
                 Span::styled(
                     "●",
                     Style::default().fg(p.accent).add_modifier(Modifier::BOLD),
                 ),
-                Span::styled(" update ready", title_style),
+                Span::styled(language.text(" update ready"), title_style),
             ]),
         ),
         (instruction_width + 1, Line::from(instruction_spans)),
@@ -175,11 +184,16 @@ fn release_notes_preview_line_entries<'a>(
 pub(crate) fn release_notes_display_lines<'a>(
     notes: &'a ReleaseNotesState,
     install_command: &str,
+    language: Language,
     p: &Palette,
 ) -> Vec<(usize, Line<'a>)> {
     let mut lines = Vec::new();
     if notes.preview {
-        lines.extend(release_notes_preview_line_entries(install_command, p));
+        lines.extend(release_notes_preview_line_entries(
+            install_command,
+            language,
+            p,
+        ));
         lines.push((0, Line::raw("")));
     }
     lines.extend(release_notes_lines(notes.body.as_str(), p));
@@ -218,11 +232,12 @@ fn display_lines_scroll_metrics(
 pub(crate) fn release_notes_scroll_metrics(
     notes: &ReleaseNotesState,
     install_command: &str,
+    language: Language,
     body: Rect,
     p: &Palette,
 ) -> crate::pane::ScrollMetrics {
     display_lines_scroll_metrics(
-        &release_notes_display_lines(notes, install_command, p),
+        &release_notes_display_lines(notes, install_command, language, p),
         notes.scroll,
         body,
     )
@@ -298,7 +313,7 @@ mod tests {
     #[test]
     fn release_notes_preview_lines_show_update_steps() {
         let palette = Palette::catppuccin();
-        let lines = release_notes_preview_line_entries("herdr update", &palette)
+        let lines = release_notes_preview_line_entries("herdr update", Language::English, &palette)
             .into_iter()
             .map(|(_, line)| line)
             .collect::<Vec<_>>();
@@ -326,7 +341,8 @@ mod tests {
             preview: true,
         };
 
-        let lines = release_notes_display_lines(&notes, "herdr update", &palette);
+        let lines =
+            release_notes_display_lines(&notes, "herdr update", Language::English, &palette);
 
         assert_eq!(line_text(&lines[0].1), " ● update ready");
         assert_eq!(

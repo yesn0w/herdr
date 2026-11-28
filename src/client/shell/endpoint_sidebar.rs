@@ -258,7 +258,7 @@ pub(super) fn render_expanded(
         workspace_area.x,
         workspace_area.y,
         workspace_area.width,
-        " machines",
+        config.language.text(" machines"),
         Style::default()
             .fg(palette.overlay0)
             .add_modifier(Modifier::BOLD),
@@ -323,7 +323,7 @@ pub(super) fn render_expanded(
                                     collapsed_groups,
                                 ),
                                 entry.indented,
-                                &config.spaces,
+                                config,
                             )
                             .len()
                             .max(1)
@@ -415,7 +415,7 @@ pub(super) fn render_expanded(
                     endpoint,
                     collapsed && &endpoint.endpoint_id == state.active_endpoint_id,
                     state.machine_diagnostics,
-                    palette,
+                    config,
                 );
                 hits.machines.push(MachineHit {
                     rect,
@@ -447,12 +447,8 @@ pub(super) fn render_expanded(
                     workspace,
                     collapsed_groups,
                 );
-                let tokens = super::sidebar::workspace_rows(
-                    workspace,
-                    status,
-                    entry.indented,
-                    &config.spaces,
-                );
+                let tokens =
+                    super::sidebar::workspace_rows(workspace, status, entry.indented, config);
                 let height = (tokens.len().max(1).min(u16::MAX as usize) as u16).min(body.height);
                 if y.saturating_add(height) > body.bottom() {
                     break;
@@ -518,7 +514,11 @@ pub(super) fn render_expanded(
 
     let footer_y = workspace_area.bottom().saturating_sub(1);
     if config.mouse_capture {
-        let label = format!(" new · {}", active_endpoint_label(state));
+        let label = format!(
+            " {} · {}",
+            config.language.text("new"),
+            active_endpoint_label(state)
+        );
         hits.new_workspace = Rect::new(
             workspace_area.x,
             footer_y,
@@ -545,7 +545,11 @@ pub(super) fn render_expanded(
             buffer,
             workspace_area,
             footer_y,
-            if attention { "● menu" } else { "menu" },
+            if attention {
+                config.language.text("● menu")
+            } else {
+                config.language.text("menu")
+            },
             Style::default().fg(if attention {
                 palette.accent
             } else {
@@ -594,8 +598,9 @@ fn render_endpoint_row(
     endpoint: &ClientShellEndpoint,
     highlighted: bool,
     auth: &super::machine_diagnostics::MachineDiagnostics,
-    palette: &Palette,
+    config: &ClientShellConfig,
 ) -> Rect {
+    let palette = &config.palette;
     if highlighted {
         buffer.set_style(rect, Style::default().bg(palette.active_row_bg));
     }
@@ -606,15 +611,15 @@ fn render_endpoint_row(
         state
     };
     let signal = if auth.required_for(endpoint) {
-        "! auth".to_owned()
+        config.language.text("! auth").to_owned()
     } else if endpoint.status == ClientEndpointStatus::Attention {
-        "! error".to_owned()
+        config.language.text("! error").to_owned()
     } else if endpoint.endpoint_id.is_local() {
         String::new()
     } else if state.is_empty() {
         glyph.to_owned()
     } else {
-        format!("{glyph} {state}")
+        format!("{glyph} {}", config.language.text(state))
     };
     let signal_width = display_width(&signal).min(rect.width);
     put_text(

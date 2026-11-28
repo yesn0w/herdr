@@ -1098,8 +1098,12 @@ fn navigator_search_matches_non_adjacent_words_without_losing_the_pane_target() 
     ] {
         navigator.query = query.into();
         navigator.selected = None;
-        let rows =
-            render::client_navigator_rows(&state.endpoints, &state.active_endpoint_id, navigator);
+        let rows = render::client_navigator_rows(
+            state.config.language,
+            &state.endpoints,
+            &state.active_endpoint_id,
+            navigator,
+        );
         let target =
             super::super::aggregate_navigation::selected_navigator_target(&rows, navigator);
         assert_eq!(
@@ -1173,8 +1177,12 @@ fn navigator_searches_ancestor_context_and_keeps_split_agents_individually_actio
         navigator.query = query.into();
         navigator.filter = filter;
         navigator.selected = None;
-        let rows =
-            render::client_navigator_rows(&state.endpoints, &state.active_endpoint_id, navigator);
+        let rows = render::client_navigator_rows(
+            state.config.language,
+            &state.endpoints,
+            &state.active_endpoint_id,
+            navigator,
+        );
         let pane_ids = rows
             .iter()
             .filter_map(|row| match &row.target {
@@ -1258,8 +1266,12 @@ fn navigator_distinguishes_unnamed_terminals_on_numbered_tabs() {
     let Some(ClientShellOverlay::Navigator(navigator)) = &state.overlay else {
         panic!("navigator");
     };
-    let rows =
-        render::client_navigator_rows(&state.endpoints, &state.active_endpoint_id, navigator);
+    let rows = render::client_navigator_rows(
+        state.config.language,
+        &state.endpoints,
+        &state.active_endpoint_id,
+        navigator,
+    );
     let labels = rows
         .iter()
         .filter(|row| matches!(row.target, ClientNavigatorTarget::Pane { .. }))
@@ -1289,8 +1301,12 @@ fn navigator_keeps_empty_workspaces_searchable_without_status_filters() {
         };
         navigator.query = query.into();
         navigator.filter = filter;
-        let rows =
-            render::client_navigator_rows(&state.endpoints, &state.active_endpoint_id, navigator);
+        let rows = render::client_navigator_rows(
+            state.config.language,
+            &state.endpoints,
+            &state.active_endpoint_id,
+            navigator,
+        );
         assert_eq!(
             rows.len(),
             usize::from(expected),
@@ -1641,8 +1657,12 @@ fn navigator_grouping_keeps_snapshot_order_with_interleaved_tabs_and_panes() {
     let Some(ClientShellOverlay::Navigator(navigator)) = state.overlay.as_ref() else {
         panic!("navigator")
     };
-    let rows =
-        render::client_navigator_rows(&state.endpoints, &state.active_endpoint_id, navigator);
+    let rows = render::client_navigator_rows(
+        state.config.language,
+        &state.endpoints,
+        &state.active_endpoint_id,
+        navigator,
+    );
     let actual = rows
         .iter()
         .filter_map(|row| match &row.target {
@@ -1679,9 +1699,14 @@ fn navigator_render_scale_profile() {
         (64, 2, 4),
         (128, 4, 1),
     ] {
-        for query in ["", "terminal 0"] {
-            let mut state =
-                ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+        for (language, query) in [
+            (Language::English, ""),
+            (Language::English, "terminal 0"),
+            (Language::Chinese, ""),
+        ] {
+            let mut config = ClientShellConfig::from_config(&Config::default());
+            config.language = language;
+            let mut state = ClientShellState::new(config);
             state.set_snapshot(Box::new(navigator_scale_snapshot(workspaces, tabs, panes)));
             let mut pane_surface = surface();
             pane_surface.panes[0].pane_id = "pane_0_0_0".into();
@@ -1698,7 +1723,7 @@ fn navigator_render_scale_profile() {
                 std::hint::black_box(state.compose(106, 30).expect("navigator frame"));
             }
             eprintln!(
-                "navigator: {workspaces}x{tabs}x{panes}, query={query:?}, {:.1} us/frame",
+                "navigator: {workspaces}x{tabs}x{panes}, language={language:?}, query={query:?}, {:.1} us/frame",
                 start.elapsed().as_secs_f64() * 1000.0
             );
         }
@@ -1761,11 +1786,16 @@ fn navigator_owns_search_mouse_selection_and_stable_target_focus() {
         else {
             panic!("expected navigator");
         };
-        render::client_navigator_rows(&state.endpoints, &state.active_endpoint_id, navigator)
-            .iter()
-            .find(|row| matches!(row.target, ClientNavigatorTarget::Pane { .. }))
-            .map(|row| row.target.clone())
-            .expect("pane row")
+        render::client_navigator_rows(
+            state.config.language,
+            &state.endpoints,
+            &state.active_endpoint_id,
+            navigator,
+        )
+        .iter()
+        .find(|row| matches!(row.target, ClientNavigatorTarget::Pane { .. }))
+        .map(|row| row.target.clone())
+        .expect("pane row")
     };
     let pane_rect = state
         .hits

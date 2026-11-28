@@ -193,30 +193,35 @@ impl ClientShellState {
         let linked = workspace
             .and_then(|workspace| workspace.worktree.as_ref())
             .is_some_and(|worktree| worktree.is_linked_worktree);
-        let kind = match action {
-            KeybindAction::NewWorktree | KeybindAction::OpenWorktree if linked => {
-                self.set_endpoint_error(
-                    "New and open worktree actions start from the repo parent workspace.",
-                );
-                outcome.repaint = true;
-                return;
-            }
-            KeybindAction::NewWorktree => PendingEndpointKind::PrepareWorktreeCreate {
-                workspace_id: workspace_id.clone(),
-            },
-            KeybindAction::OpenWorktree => PendingEndpointKind::PrepareWorktreeOpen {
-                workspace_id: workspace_id.clone(),
-            },
-            KeybindAction::RemoveWorktree if !linked => {
-                self.set_endpoint_error("This workspace is not a Herdr-managed worktree checkout.");
-                outcome.repaint = true;
-                return;
-            }
-            KeybindAction::RemoveWorktree => PendingEndpointKind::PrepareWorktreeRemove {
-                workspace_id: workspace_id.clone(),
-            },
-            _ => return,
-        };
+        let kind =
+            match action {
+                KeybindAction::NewWorktree | KeybindAction::OpenWorktree if linked => {
+                    self.set_endpoint_error(self.config.language.text(
+                        "New and open worktree actions start from the repo parent workspace.",
+                    ));
+                    outcome.repaint = true;
+                    return;
+                }
+                KeybindAction::NewWorktree => PendingEndpointKind::PrepareWorktreeCreate {
+                    workspace_id: workspace_id.clone(),
+                },
+                KeybindAction::OpenWorktree => PendingEndpointKind::PrepareWorktreeOpen {
+                    workspace_id: workspace_id.clone(),
+                },
+                KeybindAction::RemoveWorktree if !linked => {
+                    self.set_endpoint_error(
+                        self.config
+                            .language
+                            .text("This workspace is not a Herdr-managed worktree checkout."),
+                    );
+                    outcome.repaint = true;
+                    return;
+                }
+                KeybindAction::RemoveWorktree => PendingEndpointKind::PrepareWorktreeRemove {
+                    workspace_id: workspace_id.clone(),
+                },
+                _ => return,
+            };
         self.push_endpoint_method_with_kind(
             Method::WorktreeList(WorktreeListParams {
                 workspace_id: Some(workspace_id),
@@ -252,7 +257,7 @@ impl ClientShellState {
         }
         let branch = create.branch.trim().to_owned();
         if branch.is_empty() {
-            create.error = Some("branch is required".to_owned());
+            create.error = Some(self.config.language.text("branch is required").to_owned());
             outcome.repaint = true;
             return;
         }
@@ -420,7 +425,11 @@ impl ClientShellState {
                     })
                     .collect::<Vec<_>>();
                 if entries.is_empty() {
-                    self.set_endpoint_error("No Git worktrees found for this repo.");
+                    self.set_endpoint_error(
+                        self.config
+                            .language
+                            .text("No Git worktrees found for this repo."),
+                    );
                 } else {
                     self.overlay = Some(ClientShellOverlay::WorktreeOpen(
                         ClientWorktreeOpenOverlay {
@@ -456,7 +465,9 @@ impl ClientShellState {
                     ));
                 } else {
                     self.set_endpoint_error(
-                        "This workspace is not a Herdr-managed worktree checkout.",
+                        self.config
+                            .language
+                            .text("This workspace is not a Herdr-managed worktree checkout."),
                     );
                 }
                 true

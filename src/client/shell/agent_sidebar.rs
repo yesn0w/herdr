@@ -8,6 +8,7 @@ use ratatui::{
     widgets::{Paragraph, Widget},
 };
 
+use super::render::put_text;
 use super::*;
 
 pub(super) struct AgentRow {
@@ -75,7 +76,7 @@ pub(super) fn render_agent_panel(
         snapshot
             .agent_view_label
             .as_ref()
-            .map(|_| " no matching agents"),
+            .map(|_| config.language.text(" no matching agents")),
         config,
         agent_scroll,
         hits,
@@ -113,14 +114,14 @@ pub(super) fn render_agent_panel_header(
         area.x,
         area.y + 1,
         area.width,
-        " agents",
+        config.language.text(" agents"),
         Style::default()
             .fg(config.palette.overlay0)
             .add_modifier(Modifier::BOLD),
     );
     let sort_label = agent_view_label.unwrap_or(match config.agent_panel_sort {
-        crate::config::AgentPanelSortConfig::Spaces => "grouped",
-        crate::config::AgentPanelSortConfig::Priority => "priority",
+        crate::config::AgentPanelSortConfig::Spaces => config.language.text("grouped"),
+        crate::config::AgentPanelSortConfig::Priority => config.language.text("priority"),
     });
     let sort_width = display_width(sort_label).min(area.width as usize) as u16;
     let sort_rect = Rect::new(
@@ -284,10 +285,10 @@ pub(super) fn agent_row(
         .cloned()
         .collect::<HashMap<_, _>>();
     let tokens = agent.tokens.iter().cloned().collect::<HashMap<_, _>>();
-    let state_text = labels
+    let default_state = sidebar_status_text(agent.agent_status);
+    let custom_state = labels
         .get(status_text(agent.agent_status))
-        .map(String::as_str)
-        .unwrap_or_else(|| sidebar_status_text(agent.agent_status));
+        .map(String::as_str);
     let canonical_agent = agent
         .agent
         .as_deref()
@@ -308,7 +309,8 @@ pub(super) fn agent_row(
             canonical_agent,
             tokens: &tokens,
         },
-        state_text,
+        custom_state.unwrap_or(default_state),
+        custom_state.unwrap_or_else(|| config.language.text(default_state)),
     );
     Some(AgentRow {
         pane_id: agent.pane_id.clone(),
@@ -370,14 +372,6 @@ pub(super) fn render_agent_row(
             Rect::new(rect.x, rect.y + index as u16, rect.width, 1),
             buffer,
         );
-    }
-}
-
-fn put_text(buffer: &mut Buffer, x: u16, y: u16, width: u16, text: &str, style: Style) {
-    for (offset, character) in text.chars().take(width as usize).enumerate() {
-        if let Some(cell) = buffer.cell_mut((x + offset as u16, y)) {
-            cell.set_char(character).set_style(style);
-        }
     }
 }
 

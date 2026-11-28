@@ -965,3 +965,72 @@ fn resize_mode_reuses_endpoint_resize_and_stays_active_until_done() {
     assert!(state.handle_input_bytes(b"\r").actions.is_empty());
     assert_eq!(state.mode, ClientShellMode::Terminal);
 }
+
+#[test]
+fn language_switches_from_settings_and_persists_for_the_next_client() {
+    let path = std::env::temp_dir().join(format!("herdr-ui-language-{}.toml", std::process::id()));
+    std::fs::write(&path, "[ui]\nsidebar_width = 25\n").unwrap();
+    let start = || {
+        let config: Config = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let mut shell = ClientShellConfig::from_config(&config);
+        shell.local_config_path = path.clone();
+        let mut state = ClientShellState::new(shell);
+        state.set_snapshot(Box::new(snapshot()));
+        state.set_pane_surface(surface());
+        state
+    };
+    let click = |state: &mut ClientShellState, rect: Rect| {
+        state.handle_raw_events(vec![RawInputEvent::Mouse(crossterm::event::MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: rect.x,
+            row: rect.y,
+            modifiers: KeyModifiers::NONE,
+        })])
+    };
+    let mut state = start();
+    assert_eq!(state.config.language, Language::English);
+    state.compose(95, 25).unwrap();
+    let launcher = state.hits.global_launcher;
+    click(&mut state, launcher);
+    state.compose(95, 25).unwrap();
+    let menu_item = state.hits.global_menu_rows[0].0;
+    click(&mut state, menu_item);
+    // Use the narrow layout to exercise wrapped tab hitboxes.
+    state.compose(45, 24).unwrap();
+    let language_tab = state
+        .hits
+        .settings_tabs
+        .iter()
+        .find(|(_, section)| *section == ClientSettingsSection::Language)
+        .unwrap()
+        .0;
+    click(&mut state, language_tab);
+    state.compose(45, 24).unwrap();
+    let chinese = state.hits.settings_choices[1].0;
+    let result = click(&mut state, chinese);
+    assert!(result.repaint && result.actions.is_empty());
+    let frame = state.compose(45, 24).unwrap();
+    let text = frame_rows(&frame).join("").replace(' ', "");
+    assert!(text.contains("设置") && text.contains("简体中文✓"));
+    assert_eq!(state.config.language, Language::Chinese);
+
+    let mut restarted = start();
+    assert_eq!(restarted.config.language, Language::Chinese);
+    assert_eq!(restarted.config.sidebar_width, 25);
+    let frame = restarted.compose(95, 25).unwrap();
+    let header = frame
+        .cells
+        .chunks(frame.width as usize)
+        .find(|row| row.iter().any(|cell| cell.symbol == "智"))
+        .expect("agent panel header");
+    let column = header.iter().position(|cell| cell.symbol == "智").unwrap();
+    assert_eq!(header[column + 2].symbol, "能");
+    assert_eq!(header[column + 4].symbol, "体");
+    restarted.open_settings_overlay();
+    restarted.handle_input_bytes(b"\t");
+    restarted.handle_input_bytes(b"k");
+    let result = restarted.handle_input_bytes(b"\r");
+    assert!(result.repaint && result.actions.is_empty());
+    assert_eq!(start().config.language, Language::English);
+    std::fs::remove_file(path).unwrap();
+}

@@ -138,6 +138,7 @@ impl ClientShellState {
         let metrics = crate::ui::release_notes_scroll_metrics(
             notes,
             install_command,
+            self.config.language,
             stack.content,
             &self.config.palette,
         );
@@ -204,8 +205,12 @@ impl ClientShellState {
             scroll: 0,
             filter: None,
         };
-        let rows =
-            render::client_navigator_rows(&self.endpoints, &self.active_endpoint_id, &navigator);
+        let rows = render::client_navigator_rows(
+            self.config.language,
+            &self.endpoints,
+            &self.active_endpoint_id,
+            &navigator,
+        );
         navigator.selected = rows
             .iter()
             .find(|row| row.current)
@@ -217,8 +222,12 @@ impl ClientShellState {
         let Some(ClientShellOverlay::Navigator(navigator)) = self.overlay.as_mut() else {
             return;
         };
-        let rows =
-            render::client_navigator_rows(&self.endpoints, &self.active_endpoint_id, navigator);
+        let rows = render::client_navigator_rows(
+            self.config.language,
+            &self.endpoints,
+            &self.active_endpoint_id,
+            navigator,
+        );
         if rows.is_empty() {
             navigator.selected = None;
             return;
@@ -234,8 +243,12 @@ impl ClientShellState {
         let Some(ClientShellOverlay::Navigator(navigator)) = self.overlay.as_mut() else {
             return;
         };
-        let rows =
-            render::client_navigator_rows(&self.endpoints, &self.active_endpoint_id, navigator);
+        let rows = render::client_navigator_rows(
+            self.config.language,
+            &self.endpoints,
+            &self.active_endpoint_id,
+            navigator,
+        );
         let viewport_rows = viewport_rows.max(1);
         navigator.scroll = scroll.min(rows.len().saturating_sub(viewport_rows));
         let selected =
@@ -249,8 +262,12 @@ impl ClientShellState {
         let Some(ClientShellOverlay::Navigator(navigator)) = self.overlay.as_mut() else {
             return;
         };
-        let rows =
-            render::client_navigator_rows(&self.endpoints, &self.active_endpoint_id, navigator);
+        let rows = render::client_navigator_rows(
+            self.config.language,
+            &self.endpoints,
+            &self.active_endpoint_id,
+            navigator,
+        );
         let Some(selected) =
             super::aggregate_navigation::navigator_selected_index(&rows, navigator)
         else {
@@ -283,6 +300,7 @@ impl ClientShellState {
         let target = self.overlay.as_ref().and_then(|overlay| match overlay {
             ClientShellOverlay::Navigator(navigator) => {
                 let rows = render::client_navigator_rows(
+                    self.config.language,
                     &self.endpoints,
                     &self.active_endpoint_id,
                     navigator,
@@ -710,6 +728,7 @@ impl ClientShellState {
             if matches!(code, KeyCode::End | KeyCode::Char('G')) && modifiers.is_empty() {
                 let last = self.overlay.as_ref().and_then(|overlay| match overlay {
                     ClientShellOverlay::Navigator(navigator) => render::client_navigator_rows(
+                        self.config.language,
                         &self.endpoints,
                         &self.active_endpoint_id,
                         navigator,
@@ -1199,12 +1218,16 @@ impl ClientShellState {
                     .count()
             })
             .sum::<usize>();
-        let panes = if pane_count == 1 {
+        let panes = if self.config.language == Language::Chinese {
+            format!("{pane_count} 个窗格")
+        } else if pane_count == 1 {
             "1 pane".to_owned()
         } else {
             format!("{pane_count} panes")
         };
-        let scope = if closes_group {
+        let scope = if closes_group && self.config.language == Language::Chinese {
+            format!("{} 个工作区，{panes}", group.len())
+        } else if closes_group {
             format!("{} workspaces, {panes}", group.len())
         } else {
             panes
@@ -1215,9 +1238,12 @@ impl ClientShellState {
                 close_group: closes_group,
                 tab_target,
                 title: if closes_group {
-                    "Close worktree group?".to_owned()
+                    self.config
+                        .language
+                        .text("Close worktree group?")
+                        .to_owned()
                 } else {
-                    "Close workspace?".to_owned()
+                    self.config.language.text("Close workspace?").to_owned()
                 },
                 detail: format!("{} — {scope}", workspace.label),
             },

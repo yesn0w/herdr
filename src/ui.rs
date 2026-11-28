@@ -1,3 +1,4 @@
+mod language;
 use ratatui::layout::Rect;
 
 mod onboarding;

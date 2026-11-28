@@ -1,5 +1,6 @@
 #[derive(Clone, Copy)]
 pub(crate) enum ConfigEdit<'a> {
+    Language(super::Language),
     Theme(&'a str),
     StatusIndicators(super::StatusIndicatorStyle),
     Sound(bool),
@@ -9,6 +10,7 @@ pub(crate) enum ConfigEdit<'a> {
 impl ConfigEdit<'_> {
     pub(crate) fn description(self) -> &'static str {
         match self {
+            Self::Language(_) => "language",
             Self::Theme(_) => "theme",
             Self::StatusIndicators(_) => "status indicators",
             Self::Sound(_) => "sound setting",
@@ -16,8 +18,20 @@ impl ConfigEdit<'_> {
         }
     }
 
-    pub(crate) fn apply(self, content: &str) -> String {
-        match self {
+    pub(crate) fn apply(self, content: &str) -> Result<String, String> {
+        Ok(match self {
+            Self::Language(language) => {
+                let mut config = content
+                    .parse::<toml_edit::DocumentMut>()
+                    .map_err(|error| format!("cannot save language in invalid config: {error}"))?;
+                let ui = config
+                    .entry("ui")
+                    .or_insert(toml_edit::Item::Table(toml_edit::Table::new()))
+                    .as_table_like_mut()
+                    .ok_or("cannot save language: ui must be a table")?;
+                ui.insert("language", toml_edit::value(language.code()));
+                config.to_string()
+            }
             Self::Theme(name) => {
                 let content =
                     super::upsert_section_value(content, "theme", "name", &format!("\"{name}\""));
@@ -42,7 +56,7 @@ impl ConfigEdit<'_> {
                 let content = super::upsert_section_value(content, "ui.toast", "delivery", value);
                 super::remove_section_key(&content, "ui.toast", "enabled")
             }
-        }
+        })
     }
 }
 
@@ -68,10 +82,8 @@ pub(crate) fn update_file_at(
     std::fs::write(path, updated).map_err(|error| format!("failed to save {description}: {error}"))
 }
 
-pub(crate) fn write_edit(edit: ConfigEdit<'_>) -> Result<(), String> {
-    update_file_at(&super::config_path(), edit.description(), |content| {
-        Ok(edit.apply(content))
-    })
+pub(crate) fn write_edit(path: &std::path::Path, edit: ConfigEdit<'_>) -> Result<(), String> {
+    update_file_at(path, edit.description(), |content| edit.apply(content))
 }
 
 #[cfg(test)]

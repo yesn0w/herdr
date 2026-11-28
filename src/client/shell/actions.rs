@@ -28,7 +28,7 @@ impl ClientShellState {
                     )
                 {
                     self.receive_endpoint_unavailable(
-                        "Select an available workspace and press Enter before renaming or closing it"
+                        self.config.language.text("Select an available workspace and press Enter before renaming or closing it")
                             .into(),
                     );
                     outcome.repaint = true;
@@ -201,9 +201,9 @@ impl ClientShellState {
                         .then(|| candidate.command_id.clone())
                 });
                 let Some(command_id) = command_id else {
-                    self.set_endpoint_error(
+                    self.set_endpoint_error(self.config.language.text(
                         "custom command is not available on this endpoint; reload configuration",
-                    );
+                    ));
                     outcome.repaint = true;
                     return;
                 };
@@ -381,7 +381,7 @@ impl ClientShellState {
             outcome.repaint |= self.push_endpoint_notice(
                 ClientEndpointNoticeKind::Unsupported,
                 method_name.clone(),
-                "Action unavailable",
+                self.config.language.text("Action unavailable"),
                 format!(
                     "This server does not support {method_name} yet. Update and restart it to enable this action."
                 ),
@@ -431,7 +431,7 @@ impl ClientShellState {
         self.push_endpoint_notice(
             ClientEndpointNoticeKind::Rejected,
             "paste_rejected",
-            "Paste rejected",
+            self.config.language.text("Paste rejected"),
             message,
         )
     }
@@ -440,7 +440,7 @@ impl ClientShellState {
         self.push_endpoint_notice(
             ClientEndpointNoticeKind::Unavailable,
             message.clone(),
-            "Endpoint unavailable",
+            self.config.language.text("Endpoint unavailable"),
             message,
         )
     }
@@ -485,7 +485,10 @@ impl ClientShellState {
             request_id,
             Err(ClientShellEndpointError {
                 code: Some("endpoint_cancelled".into()),
-                message: "This server action was interrupted. Check its state before retrying."
+                message: self
+                    .config
+                    .language
+                    .text("This server action was interrupted. Check its state before retrying.")
                     .into(),
             }),
         );
@@ -541,25 +544,25 @@ impl ClientShellState {
                     "endpoint_timeout" => (
                         ClientEndpointNoticeKind::Timeout,
                         pending.method_name.clone(),
-                        "Server timed out",
+                        self.config.language.text("Server timed out"),
                         format!("This server did not respond to {}.", pending.method_name),
                     ),
                     "endpoint_cancelled" => (
                         ClientEndpointNoticeKind::Unavailable,
                         "cancelled".to_owned(),
-                        "Action interrupted",
+                        self.config.language.text("Action interrupted"),
                         error.message.clone(),
                     ),
                     "server_unavailable" => (
                         ClientEndpointNoticeKind::Unavailable,
                         "server".to_owned(),
-                        "Server unavailable",
+                        self.config.language.text("Server unavailable"),
                         error.message.clone(),
                     ),
                     _ => (
                         ClientEndpointNoticeKind::Rejected,
                         format!("{}:{code}", pending.method_name),
-                        "Action rejected",
+                        self.config.language.text("Action rejected"),
                         error.message.clone(),
                     ),
                 };

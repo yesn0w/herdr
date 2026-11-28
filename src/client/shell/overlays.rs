@@ -40,6 +40,7 @@ pub(crate) fn render_client_overlay(
     endpoints: &[ClientShellEndpoint],
     active_endpoint_id: &ClientEndpointId,
     k: &LiveKeybindConfig,
+    language: Language,
     p: &Palette,
 ) -> Option<OverlayRender> {
     if !matches!(
@@ -56,28 +57,34 @@ pub(crate) fn render_client_overlay(
         }
     }
     match o {
-        ClientShellOverlay::Onboarding => render_onboarding_overlay(b, k, p),
-        ClientShellOverlay::ProductAnnouncement(v) => render_product_announcement_overlay(b, v, p),
+        ClientShellOverlay::Onboarding => render_onboarding_overlay(b, k, language, p),
+        ClientShellOverlay::ProductAnnouncement(v) => {
+            render_product_announcement_overlay(b, v, language, p)
+        }
         ClientShellOverlay::ReleaseNotes(v) => {
-            render_release_notes_overlay(b, v, &s.update_install_command, p)
+            render_release_notes_overlay(b, v, &s.update_install_command, language, p)
         }
-        ClientShellOverlay::Rename(v) => render_rename_overlay(b, v, p),
-        ClientShellOverlay::ConfirmClose(v) => render_confirm_close_overlay(b, v, p),
-        ClientShellOverlay::Help(v) => render_help_overlay(b, v, k, p),
+        ClientShellOverlay::Rename(v) => render_rename_overlay(b, v, language, p),
+        ClientShellOverlay::ConfirmClose(v) => render_confirm_close_overlay(b, v, language, p),
+        ClientShellOverlay::Help(v) => render_help_overlay(b, v, k, language, p),
         ClientShellOverlay::Navigator(v) => {
-            render_navigator_overlay(b, v, endpoints, active_endpoint_id, p)
+            render_navigator_overlay(b, v, endpoints, active_endpoint_id, language, p)
         }
-        ClientShellOverlay::Settings(v) => {
-            settings_overlay::render_settings_overlay(b, v, s.integration_updates_available, p)
-        }
+        ClientShellOverlay::Settings(v) => settings_overlay::render_settings_overlay(
+            b,
+            v,
+            s.integration_updates_available,
+            language,
+            p,
+        ),
         ClientShellOverlay::WorktreeCreate(v) => {
-            worktree_overlays::render_worktree_create_overlay(b, v, p)
+            worktree_overlays::render_worktree_create_overlay(b, v, language, p)
         }
         ClientShellOverlay::WorktreeOpen(v) => {
-            worktree_overlays::render_worktree_open_overlay(b, v, p)
+            worktree_overlays::render_worktree_open_overlay(b, v, language, p)
         }
         ClientShellOverlay::WorktreeRemove(v) => {
-            worktree_overlays::render_worktree_remove_overlay(b, v, p)
+            worktree_overlays::render_worktree_remove_overlay(b, v, language, p)
         }
         ClientShellOverlay::ContextMenu(_) | ClientShellOverlay::GlobalMenu(_) => None,
     }
@@ -88,6 +95,7 @@ pub(crate) fn render_global_menu(
     launcher: Rect,
     menu: &ClientGlobalMenuOverlay,
     snapshot: &ClientShellSnapshot,
+    language: Language,
     palette: &Palette,
 ) -> Option<OverlayRender> {
     let items = super::super::global_menu::global_menu_items(snapshot);
@@ -95,7 +103,7 @@ pub(crate) fn render_global_menu(
     let width = items
         .iter()
         .map(|(label, action)| {
-            display_width(label)
+            display_width(language.text(label))
                 + u16::from(super::super::global_menu::global_menu_item_has_badge(
                     snapshot, *action,
                 )) * 2
@@ -116,6 +124,7 @@ pub(crate) fn render_global_menu(
     let inner = panel(buffer, rect, palette.accent, palette.panel_bg)?;
     let mut rows = Vec::new();
     for (index, (label, action)) in items.iter().enumerate() {
+        let label = language.text(label);
         let row_y = inner.y.saturating_add(index as u16);
         if row_y >= inner.bottom() {
             break;
@@ -165,13 +174,14 @@ pub(crate) fn render_global_menu(
 pub(crate) fn render_context_menu(
     buffer: &mut Buffer,
     menu: &ClientContextMenuOverlay,
+    language: Language,
     palette: &Palette,
 ) -> Option<OverlayRender> {
     let items = menu.items();
     let screen = buffer.area;
     let max_item_width = items
         .iter()
-        .map(|item| display_width(item.label))
+        .map(|item| display_width(language.text(item.label)))
         .max()
         .unwrap_or(0);
     let width = max_item_width
@@ -208,7 +218,14 @@ pub(crate) fn render_context_menu(
             Style::default().fg(palette.text).bg(palette.panel_bg)
         };
         buffer.set_style(row, style);
-        put_text(buffer, row.x, row.y, row.width, item.label, style);
+        put_text(
+            buffer,
+            row.x,
+            row.y,
+            row.width,
+            language.text(item.label),
+            style,
+        );
         rows.push((row, index));
     }
     Some(OverlayRender {
@@ -303,6 +320,7 @@ fn render_release_notes_overlay(
     b: &mut Buffer,
     notes: &crate::app::state::ReleaseNotesState,
     install_command: &str,
+    language: Language,
     p: &Palette,
 ) -> Option<OverlayRender> {
     let outer = popup(
@@ -348,9 +366,9 @@ fn render_release_notes_overlay(
         subtitle_area.y,
         subtitle_area.width,
         if notes.preview {
-            "update ready"
+            language.text("update ready")
         } else {
-            "what's new in this release"
+            language.text("what's new in this release")
         },
         base.fg(p.overlay1),
     );
@@ -363,7 +381,7 @@ fn render_release_notes_overlay(
     button(
         b,
         close,
-        " esc close ",
+        language.text(" esc close "),
         Style::default()
             .fg(p.accent_foreground())
             .bg(p.accent)
@@ -372,8 +390,9 @@ fn render_release_notes_overlay(
     );
 
     let body = stack.content;
-    let lines = crate::ui::release_notes_display_lines(notes, install_command, p);
-    let metrics = crate::ui::release_notes_scroll_metrics(notes, install_command, body, p);
+    let lines = crate::ui::release_notes_display_lines(notes, install_command, language, p);
+    let metrics =
+        crate::ui::release_notes_scroll_metrics(notes, install_command, language, body, p);
     let max_scroll = metrics.max_offset_from_bottom;
     let scroll = usize::from(notes.scroll).min(max_scroll);
     let track = crate::ui::release_notes_scrollbar_rect(body, metrics);
@@ -392,10 +411,10 @@ fn render_release_notes_overlay(
 
     if let Some(footer_area) = stack.footer {
         let footer_line = ratatui::text::Line::from(vec![
-            ratatui::text::Span::styled(" scroll ", base.fg(p.overlay0)),
-            ratatui::text::Span::styled("wheel ↑↓", base.fg(p.text)),
+            ratatui::text::Span::styled(language.text(" scroll "), base.fg(p.overlay0)),
+            ratatui::text::Span::styled(language.text("wheel ↑↓"), base.fg(p.text)),
             ratatui::text::Span::styled("  ·  ", base.fg(p.overlay0)),
-            ratatui::text::Span::styled("close", base.fg(p.overlay0)),
+            ratatui::text::Span::styled(language.text("close"), base.fg(p.overlay0)),
             ratatui::text::Span::styled(" esc / enter ", base.fg(p.text)),
         ]);
         ratatui::widgets::Widget::render(
@@ -418,6 +437,7 @@ fn render_release_notes_overlay(
 fn render_product_announcement_overlay(
     b: &mut Buffer,
     announcement: &crate::app::state::ProductAnnouncementState,
+    language: Language,
     p: &Palette,
 ) -> Option<OverlayRender> {
     let outer = popup(
@@ -458,9 +478,9 @@ fn render_product_announcement_overlay(
         base.fg(p.text).add_modifier(Modifier::BOLD),
     );
     let subtitle = if announcement.preview {
-        "product announcement preview"
+        language.text("product announcement preview")
     } else {
-        "product announcement"
+        language.text("product announcement")
     };
     put_text(
         b,
@@ -479,7 +499,7 @@ fn render_product_announcement_overlay(
     button(
         b,
         close,
-        " esc close ",
+        language.text(" esc close "),
         Style::default()
             .fg(p.accent_foreground())
             .bg(p.accent)
@@ -508,10 +528,10 @@ fn render_product_announcement_overlay(
 
     if let Some(footer_area) = stack.footer {
         let footer_line = ratatui::text::Line::from(vec![
-            ratatui::text::Span::styled(" scroll ", base.fg(p.overlay0)),
-            ratatui::text::Span::styled("wheel ↑↓", base.fg(p.text)),
+            ratatui::text::Span::styled(language.text(" scroll "), base.fg(p.overlay0)),
+            ratatui::text::Span::styled(language.text("wheel ↑↓"), base.fg(p.text)),
             ratatui::text::Span::styled("  ·  ", base.fg(p.overlay0)),
-            ratatui::text::Span::styled("close", base.fg(p.overlay0)),
+            ratatui::text::Span::styled(language.text("close"), base.fg(p.overlay0)),
             ratatui::text::Span::styled(" esc / enter ", base.fg(p.text)),
         ]);
         ratatui::widgets::Widget::render(
@@ -534,14 +554,15 @@ fn render_product_announcement_overlay(
 fn render_onboarding_overlay(
     b: &mut Buffer,
     k: &LiveKeybindConfig,
+    language: Language,
     p: &Palette,
 ) -> Option<OverlayRender> {
     let prefix = k.primary_prefix_label();
     let hint_width = display_width("  ")
         + display_width(&prefix)
-        + display_width(crate::ui::ONBOARDING_PREFIX_SUFFIX)
+        + display_width(language.text(crate::ui::ONBOARDING_PREFIX_SUFFIX))
         + display_width(crate::ui::ONBOARDING_HELP_LABEL)
-        + display_width(crate::ui::ONBOARDING_HELP_SUFFIX);
+        + display_width(language.text(crate::ui::ONBOARDING_HELP_SUFFIX));
     let outer = popup_with_width_cap(b.area, (hint_width + 5).max(64), 16, 3)?;
     let inner = panel(b, outer, p.accent, p.panel_bg)?;
     if inner.height < 11 {
@@ -572,7 +593,7 @@ fn render_onboarding_overlay(
         stack.header.x,
         stack.header.y.saturating_add(1),
         stack.header.width,
-        crate::ui::ONBOARDING_SUBTITLE,
+        language.text(crate::ui::ONBOARDING_SUBTITLE),
         muted,
     );
 
@@ -583,7 +604,7 @@ fn render_onboarding_overlay(
             content.x,
             content.y.saturating_add(offset as u16),
             content.width,
-            line,
+            language.text(line),
             text,
         );
     }
@@ -593,9 +614,9 @@ fn render_onboarding_overlay(
     for (value, style) in [
         ("  ", base),
         (prefix.as_str(), accent),
-        (crate::ui::ONBOARDING_PREFIX_SUFFIX, text),
+        (language.text(crate::ui::ONBOARDING_PREFIX_SUFFIX), text),
         (crate::ui::ONBOARDING_HELP_LABEL, accent),
-        (crate::ui::ONBOARDING_HELP_SUFFIX, text),
+        (language.text(crate::ui::ONBOARDING_HELP_SUFFIX), text),
     ] {
         let width = display_width(value);
         put_text(
@@ -613,7 +634,7 @@ fn render_onboarding_overlay(
         content.x,
         content.y.saturating_add(5),
         content.width,
-        crate::ui::ONBOARDING_NEXT,
+        language.text(crate::ui::ONBOARDING_NEXT),
         text,
     );
 
@@ -621,7 +642,7 @@ fn render_onboarding_overlay(
     button(
         b,
         primary,
-        " ↵ continue ",
+        language.text(" ↵ continue "),
         Style::default()
             .fg(p.accent_foreground())
             .bg(p.accent)
@@ -638,6 +659,7 @@ fn render_onboarding_overlay(
 fn render_rename_overlay(
     b: &mut Buffer,
     v: &ClientRenameOverlay,
+    language: Language,
     p: &Palette,
 ) -> Option<OverlayRender> {
     let q = popup(b.area, 56, 7)?;
@@ -647,7 +669,7 @@ fn render_rename_overlay(
         i.x,
         i.y,
         i.width,
-        v.title,
+        language.text(v.title),
         Style::default()
             .fg(p.text)
             .bg(p.panel_bg)
@@ -668,7 +690,7 @@ fn render_rename_overlay(
     button(
         b,
         *save,
-        " ↵ save ",
+        language.text(" ↵ save "),
         Style::default()
             .fg(p.accent_foreground())
             .bg(p.accent)
@@ -678,8 +700,8 @@ fn render_rename_overlay(
         .fg(p.text)
         .bg(p.surface0)
         .add_modifier(Modifier::BOLD);
-    button(b, *clear, " ^c clear ", n);
-    button(b, *cancel, " esc cancel ", n);
+    button(b, *clear, language.text(" ^c clear "), n);
+    button(b, *cancel, language.text(" esc cancel "), n);
     Some(OverlayRender {
         area: q,
         primary: *save,
@@ -700,6 +722,7 @@ fn render_navigator_overlay(
     n: &ClientNavigatorOverlay,
     endpoints: &[ClientShellEndpoint],
     active_endpoint_id: &ClientEndpointId,
+    language: Language,
     p: &Palette,
 ) -> Option<OverlayRender> {
     let a = b.area;
@@ -721,24 +744,25 @@ fn render_navigator_overlay(
         q.x + 2,
         q.y,
         q.width.saturating_sub(4),
-        " Go to ",
+        language.text(" Go to "),
         Style::default().fg(p.accent).bg(p.panel_bg),
     );
-    let rows = super::aggregate_navigation::navigator_rows(endpoints, active_endpoint_id, n);
+    let rows =
+        super::aggregate_navigation::navigator_rows(language, endpoints, active_endpoint_id, n);
     let search = if n.search_focused {
         " / ".to_owned()
     } else if let Some(f) = n.filter {
         format!(
             " / {}",
             match f {
-                ClientNavigatorFilter::Blocked => "blocked",
-                ClientNavigatorFilter::Working => "working",
-                ClientNavigatorFilter::Idle => "idle",
-                ClientNavigatorFilter::Done => "done",
+                ClientNavigatorFilter::Blocked => language.text("blocked"),
+                ClientNavigatorFilter::Working => language.text("working"),
+                ClientNavigatorFilter::Idle => language.text("idle"),
+                ClientNavigatorFilter::Done => language.text("done"),
             }
         )
     } else if n.query.is_empty() {
-        " / search agents and terminals".to_owned()
+        language.text(" / search agents and terminals").to_owned()
     } else {
         format!(" / {}", n.query)
     };
@@ -749,9 +773,9 @@ fn render_navigator_overlay(
     let count = format!(
         "{terminal_count} {}",
         if terminal_count == 1 {
-            "terminal"
+            language.text("terminal")
         } else {
-            "terminals"
+            language.text("terminals")
         }
     );
     put_text(
@@ -817,7 +841,7 @@ fn render_navigator_overlay(
             body.x,
             body.y,
             body.width,
-            " No matching agents or terminals",
+            language.text(" No matching agents or terminals"),
             Style::default().fg(p.overlay0).bg(p.panel_bg),
         );
     }
@@ -937,7 +961,7 @@ fn render_navigator_overlay(
                     rect.right() - columns + 1,
                     rect.y,
                     11,
-                    r.agent.as_deref().unwrap_or("terminal"),
+                    r.agent.as_deref().unwrap_or(language.text("terminal")),
                     meta_style,
                 );
             }
@@ -948,9 +972,9 @@ fn render_navigator_overlay(
                     rect.y,
                     11,
                     if r.agent.is_some() {
-                        status_text(status)
+                        language.text(status_text(status))
                     } else {
-                        "shell"
+                        language.text("shell")
                     },
                     meta_style,
                 );
@@ -968,7 +992,7 @@ fn render_navigator_overlay(
             let signal = if status == ClientEndpointStatus::Online {
                 glyph.to_owned()
             } else {
-                format!("{glyph} {state}")
+                format!("{glyph} {}", language.text(state))
             };
             let signal_style = if ix == selected {
                 st
@@ -1021,9 +1045,9 @@ fn render_navigator_overlay(
         i.bottom() - 1,
         i.width,
         if n.search_focused {
-            " search type · move ↑↓/ctrl+n/p · open enter · back esc"
+            language.text(" search type · move ↑↓/ctrl+n/p · open enter · back esc")
         } else {
-            " ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter · enter open · esc close"
+            language.text(" ↑↓/j/k rows · ←→ workspace · / search · a/b/w/i/d filter · enter open · esc close")
         },
         Style::default().fg(p.overlay0).bg(p.panel_bg),
     );
@@ -1047,23 +1071,30 @@ fn render_navigator_overlay(
 fn help_lines(
     keybinds: &LiveKeybindConfig,
     query: &str,
+    language: Language,
     palette: &Palette,
 ) -> Vec<(usize, ratatui::text::Line<'static>)> {
     use ratatui::text::{Line, Span};
 
-    let groups = crate::input::filter_keybind_help_groups(
-        crate::input::keybind_help_groups(&keybinds.keybinds, &keybinds.prefix),
-        query,
-    );
+    let mut groups = crate::input::keybind_help_groups(&keybinds.keybinds, &keybinds.prefix);
+    for (group, entries) in &mut groups {
+        *group = language.text(group);
+        for (_, label) in entries {
+            if let std::borrow::Cow::Borrowed(original) = *label {
+                *label = std::borrow::Cow::Borrowed(language.text(original));
+            }
+        }
+    }
+    let groups = crate::input::filter_keybind_help_groups(groups, query);
     let key_width = groups
         .iter()
         .flat_map(|(_, entries)| entries.iter().map(|(key, _)| key.chars().count()))
         .max()
         .unwrap_or(8);
     if groups.is_empty() {
-        let message = " no matching keybinds";
+        let message = language.text(" no matching keybinds");
         return vec![(
-            message.chars().count(),
+            usize::from(display_width(message)),
             Line::from(Span::styled(
                 message,
                 Style::default().fg(palette.overlay1).bg(palette.panel_bg),
@@ -1074,7 +1105,7 @@ fn help_lines(
     let mut lines = Vec::new();
     for (group, entries) in groups {
         lines.push((
-            group.len() + 1,
+            usize::from(display_width(group)) + 1,
             Line::from(Span::styled(
                 format!(" {group}"),
                 Style::default()
@@ -1085,7 +1116,8 @@ fn help_lines(
         ));
         for (key, label) in entries {
             let padded_key = format!(" {key:<key_width$} ");
-            let width = padded_key.chars().count() + label.chars().count();
+            let width =
+                usize::from(display_width(&padded_key)) + usize::from(display_width(&label));
             lines.push((
                 width,
                 Line::from(vec![
@@ -1112,6 +1144,7 @@ fn render_help_overlay(
     b: &mut Buffer,
     h: &ClientHelpOverlay,
     k: &LiveKeybindConfig,
+    language: Language,
     p: &Palette,
 ) -> Option<OverlayRender> {
     use ratatui::widgets::{Paragraph, Widget, Wrap};
@@ -1126,7 +1159,7 @@ fn render_help_overlay(
         i.x,
         i.y,
         i.width,
-        "keybinds",
+        language.text("keybinds"),
         Style::default()
             .fg(p.text)
             .bg(p.panel_bg)
@@ -1137,9 +1170,9 @@ fn render_help_overlay(
         b,
         close,
         if h.search_focused {
-            " esc back "
+            language.text(" esc back ")
         } else {
-            " esc close "
+            language.text(" esc close ")
         },
         Style::default()
             .fg(p.accent_foreground())
@@ -1155,7 +1188,9 @@ fn render_help_overlay(
         &if h.search_focused {
             " / ".to_owned()
         } else {
-            " / press / to filter by command or shortcut".to_owned()
+            language
+                .text(" / press / to filter by command or shortcut")
+                .to_owned()
         },
         Style::default()
             .fg(if h.search_focused { p.text } else { p.overlay0 })
@@ -1173,7 +1208,7 @@ fn render_help_overlay(
     };
 
     let body = Rect::new(i.x, i.y + 3, i.width, i.height.saturating_sub(5));
-    let lines = help_lines(k, &h.query, p);
+    let lines = help_lines(k, &h.query, language, p);
     let viewport_rows = usize::from(body.height.max(1));
     let wrapped_rows = |width: u16| {
         let width = usize::from(width.max(1));
@@ -1230,9 +1265,9 @@ fn render_help_overlay(
         i.bottom() - 1,
         i.width,
         if h.search_focused {
-            " edit ←→/home/end · kill ^u/^k · yank ^y · scroll ↑↓ · back esc"
+            language.text(" edit ←→/home/end · kill ^u/^k · yank ^y · scroll ↑↓ · back esc")
         } else {
-            " search / · scroll j/k/↑↓/pgup/pgdn · close esc/enter"
+            language.text(" search / · scroll j/k/↑↓/pgup/pgdn · close esc/enter")
         },
         Style::default().fg(p.overlay0).bg(p.panel_bg),
     );
@@ -1250,6 +1285,7 @@ fn render_help_overlay(
 fn render_confirm_close_overlay(
     b: &mut Buffer,
     c: &ClientConfirmCloseOverlay,
+    language: Language,
     p: &Palette,
 ) -> Option<OverlayRender> {
     let q = popup(b.area, 64, 6)?;
@@ -1280,7 +1316,7 @@ fn render_confirm_close_overlay(
     button(
         b,
         *ok,
-        " ↵ confirm ",
+        language.text(" ↵ confirm "),
         Style::default()
             .fg(p.fill_foreground())
             .bg(p.red)
@@ -1289,7 +1325,7 @@ fn render_confirm_close_overlay(
     button(
         b,
         *cancel,
-        " esc cancel ",
+        language.text(" esc cancel "),
         Style::default()
             .fg(p.text)
             .bg(p.surface0)

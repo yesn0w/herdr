@@ -1051,6 +1051,16 @@
           ]
         },
         {
+          "key": "ui.language",
+          "type": "enum",
+          "default": "\"en\"",
+          "description": "Display language of the local Herdr interface. Choose English or Simplified Chinese in Menu → Settings → Language.",
+          "values": [
+            "en",
+            "zh-CN"
+          ]
+        },
+        {
           "key": "ui.status_indicators",
           "type": "enum",
           "default": "\"dots\"",

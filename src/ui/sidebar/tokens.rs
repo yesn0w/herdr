@@ -68,6 +68,7 @@ pub(crate) fn agent_rows(
     config: &AgentsSidebarConfig,
     context: AgentTokenContext<'_>,
     state_text: &str,
+    display_state_text: &str,
 ) -> Vec<Vec<ResolvedToken>> {
     config
         .rows_for_agent(context.canonical_agent)
@@ -80,7 +81,12 @@ pub(crate) fn agent_rows(
                     let kind = match token {
                         AgentSidebarToken::StateIcon => Some(ResolvedTokenKind::StateIcon),
                         AgentSidebarToken::StateText => {
-                            Some(ResolvedTokenKind::StateText(state_text.to_string()))
+                            // Rules match the original label in every interface language.
+                            let style = configured.style_for_value(state_text)?;
+                            return Some(ResolvedToken::new(
+                                ResolvedTokenKind::StateText(display_state_text.to_owned()),
+                                style,
+                            ));
                         }
                         AgentSidebarToken::Machine => context
                             .machine
@@ -125,6 +131,7 @@ pub(crate) struct SpaceTokenContext<'a> {
     pub(crate) workspace: &'a str,
     pub(crate) branch: Option<&'a str>,
     pub(crate) state_text: &'a str,
+    pub(crate) display_state_text: &'a str,
     pub(crate) ahead_behind: Option<(usize, usize)>,
     pub(crate) tokens: &'a std::collections::HashMap<String, String>,
     pub(crate) suppress_git_details: bool,
@@ -145,7 +152,12 @@ pub(crate) fn space_rows(
                     let kind = match token {
                         SpaceSidebarToken::StateIcon => Some(ResolvedTokenKind::StateIcon),
                         SpaceSidebarToken::StateText => {
-                            Some(ResolvedTokenKind::StateText(context.state_text.to_string()))
+                            // Rules match the original label in every interface language.
+                            let style = configured.style_for_value(context.state_text)?;
+                            return Some(ResolvedToken::new(
+                                ResolvedTokenKind::StateText(context.display_state_text.to_owned()),
+                                style,
+                            ));
                         }
                         SpaceSidebarToken::Workspace => {
                             Some(ResolvedTokenKind::Workspace(context.workspace.to_string()))
@@ -243,7 +255,7 @@ rows = [["state_icon", { token = "machine", fg = "#fff", bold = true, dim = true
         ] {
             let mut context = context(&entry);
             context.machine = Some(machine);
-            let rows = agent_rows(&config, context, "working");
+            let rows = agent_rows(&config, context, "working", "working");
             assert_eq!(rows.len(), 1);
             assert_eq!(
                 rows[0][0],
@@ -258,7 +270,10 @@ rows = [["state_icon", { token = "machine", fg = "#fff", bold = true, dim = true
             assert_eq!(token.style.bold, Some(bold));
             assert_eq!(token.style.dim, Some(dim));
         }
-        assert_eq!(agent_rows(&config, context(&entry), "working")[0].len(), 1);
+        assert_eq!(
+            agent_rows(&config, context(&entry), "working", "working")[0].len(),
+            1
+        );
     }
 
     #[test]
@@ -269,7 +284,7 @@ rows = [[{ token = "workspace", rules = [{ equals = "long-workspace-name", fg = 
 "##).unwrap();
         let mut entry = entry();
         entry.workspace = "long-workspace-name".into();
-        let rows = agent_rows(&config, context(&entry), "working");
+        let rows = agent_rows(&config, context(&entry), "working", "working");
         let theme = Style::default()
             .fg(Color::Blue)
             .add_modifier(Modifier::BOLD | Modifier::DIM);
@@ -319,7 +334,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, dim = true }] }]]
             ("90%", None, None),
         ] {
             entry.tokens.insert("load".into(), value.into());
-            let rows = agent_rows(&config.agents, context(&entry), "working");
+            let rows = agent_rows(&config.agents, context(&entry), "working", "working");
             assert_eq!(rows[0][0].kind, ResolvedTokenKind::Custom(value.into()));
             assert_eq!(rows[0][0].style.bold, bold);
             assert_eq!(rows[0][0].style.dim, dim);
@@ -329,6 +344,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, dim = true }] }]]
                     workspace: "repo",
                     branch: None,
                     state_text: "working",
+                    display_state_text: "working",
                     ahead_behind: None,
                     suppress_git_details: false,
                     tokens: &entry.tokens,
@@ -358,7 +374,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
         for (machine, count) in [("Local", 1), ("Remote", 2)] {
             let mut ctx = context(&entry);
             ctx.machine = Some(machine);
-            let rows = agent_rows(&config.agents, ctx, "working");
+            let rows = agent_rows(&config.agents, ctx, "working", "working");
             assert_eq!(rows[0].len(), count);
             assert_eq!(
                 rows[0].last().unwrap().kind,
@@ -369,7 +385,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
         for (value, count) in [("20", 1), ("90", 2)] {
             entry.tokens.insert("load".into(), value.into());
             assert_eq!(
-                agent_rows(&config.agents, context(&entry), "working").len(),
+                agent_rows(&config.agents, context(&entry), "working", "working").len(),
                 count
             );
             let rows = space_rows(
@@ -378,6 +394,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
                     workspace: "repo",
                     branch: None,
                     state_text: "working",
+                    display_state_text: "working",
                     ahead_behind: None,
                     suppress_git_details: false,
                     tokens: &entry.tokens,
@@ -394,7 +411,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
                 "rows = [[{{ token = 'agent', rules = [{{ equals = 'pi', {first} }}, {{ contains = '', hide = true }}] }}]]"
             )).unwrap();
             let entry = entry();
-            let rows = agent_rows(&config, context(&entry), "working");
+            let rows = agent_rows(&config, context(&entry), "working", "working");
             assert_eq!(rows[0][0].kind, ResolvedTokenKind::Agent("pi".into()));
         }
     }
@@ -414,7 +431,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
             ..Default::default()
         };
 
-        let rows = agent_rows(&config, context(&entry), "working");
+        let rows = agent_rows(&config, context(&entry), "working", "working");
 
         assert_eq!(rows.len(), 2);
         assert_eq!(
@@ -441,7 +458,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
         };
 
         assert_eq!(
-            agent_rows(&config, context(&entry), "working"),
+            agent_rows(&config, context(&entry), "working", "working"),
             vec![vec![ResolvedToken::unstyled(ResolvedTokenKind::Workspace(
                 "repo".into()
             ))]]
@@ -450,7 +467,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
         let mut remote_context = context(&entry);
         remote_context.machine = Some("Build");
         assert_eq!(
-            agent_rows(&config, remote_context, "working"),
+            agent_rows(&config, remote_context, "working", "working"),
             vec![vec![
                 ResolvedToken::unstyled(ResolvedTokenKind::Machine("Build".into())),
                 ResolvedToken::unstyled(ResolvedTokenKind::Workspace("repo".into())),
@@ -473,7 +490,12 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
         };
 
         assert_eq!(
-            agent_rows(&config, context(&entry), "deep in the mines"),
+            agent_rows(
+                &config,
+                context(&entry),
+                "deep in the mines",
+                "deep in the mines"
+            ),
             vec![vec![
                 ResolvedToken::unstyled(ResolvedTokenKind::StateText("deep in the mines".into())),
                 ResolvedToken::unstyled(ResolvedTokenKind::Custom("reviewing auth".into())),
@@ -499,7 +521,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
         };
 
         assert_eq!(
-            agent_rows(&config, context(&entry), "working"),
+            agent_rows(&config, context(&entry), "working", "working"),
             vec![vec![
                 ResolvedToken::unstyled(ResolvedTokenKind::TerminalTitle("⠋ raw title".into())),
                 ResolvedToken::unstyled(ResolvedTokenKind::TerminalTitle("raw title".into())),
@@ -521,7 +543,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
         pi.agent_label = Some("renamed pi".into());
 
         assert_eq!(
-            agent_rows(&config, context(&pi), "working"),
+            agent_rows(&config, context(&pi), "working", "working"),
             vec![vec![ResolvedToken::unstyled(ResolvedTokenKind::Agent(
                 "renamed pi".into()
             ))]]
@@ -529,7 +551,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
 
         pi.canonical_agent = None;
         assert_eq!(
-            agent_rows(&config, context(&pi), "working"),
+            agent_rows(&config, context(&pi), "working", "working"),
             vec![vec![ResolvedToken::unstyled(ResolvedTokenKind::Workspace(
                 "repo".into()
             ))]]
@@ -547,6 +569,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
                     workspace: "feature",
                     branch: Some("worktree/feature"),
                     state_text: "idle",
+                    display_state_text: "idle",
                     ahead_behind: Some((2, 1)),
                     tokens: &std::collections::HashMap::new(),
                     suppress_git_details: true,
@@ -574,6 +597,7 @@ rows = [[{ token = "$load", rules = [{ lt = 50, hide = true }] }], ["workspace"]
                     workspace: "repo",
                     branch: None,
                     state_text: "idle",
+                    display_state_text: "idle",
                     ahead_behind: None,
                     tokens: &tokens,
                     suppress_git_details: false,

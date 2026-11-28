@@ -796,8 +796,8 @@ impl ClientShellState {
             self.push_endpoint_notice(
                 ClientEndpointNoticeKind::Rejected,
                 "navigate_endpoint_inactive",
-                "Confirm workspace first",
-                "Select an available workspace and press Enter before using workspace or pane actions",
+                self.config.language.text("Confirm workspace first"),
+                self.config.language.text("Select an available workspace and press Enter before using workspace or pane actions"),
             );
             outcome.repaint = true;
             return;

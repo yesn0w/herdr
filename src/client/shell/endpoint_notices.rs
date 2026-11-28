@@ -24,6 +24,7 @@ pub(super) fn render_lifecycle_banner(
     area: Rect,
     label: &str,
     status: ClientEndpointStatus,
+    language: Language,
     top_offset: u16,
     palette: &Palette,
 ) -> Rect {
@@ -31,7 +32,7 @@ pub(super) fn render_lifecycle_banner(
         return Rect::default();
     }
     let (symbol, state, color) = endpoint_status_presentation(status, palette);
-    let text = format!("{symbol} {label} · {state}");
+    let text = format!("{symbol} {label} · {}", language.text(state));
     let width = u16::try_from(unicode_width::UnicodeWidthStr::width(text.as_str()) + 2)
         .unwrap_or(u16::MAX)
         .min(area.width);

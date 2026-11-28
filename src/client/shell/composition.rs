@@ -105,10 +105,14 @@ impl ClientShellState {
                 .endpoint_status(&self.active_endpoint_id)
                 .unwrap_or(ClientEndpointStatus::Connecting);
             let (_, label, _) = endpoint_status_presentation(status, &self.config.palette);
-            format!(
-                "{}: {label}. Select a connected machine.",
-                self.active_endpoint_label()
-            )
+            let endpoint = self.active_endpoint_label();
+            match self.config.language {
+                Language::English => format!("{endpoint}: {label}. Select a connected machine."),
+                Language::Chinese => format!(
+                    "{endpoint}：{}。请选择已连接的主机。",
+                    self.config.language.text(label)
+                ),
+            }
         });
         let message_area = if layout.sidebar.width > 0 {
             layout.pane_surface
@@ -133,6 +137,7 @@ impl ClientShellState {
             self.endpoint_error.as_deref(),
             false,
             &self.config.keybinds,
+            self.config.language,
             &self.config.palette,
         );
         if let Some(notice) = &self.visible_endpoint_notice {
@@ -329,6 +334,7 @@ impl ClientShellState {
                 self.endpoint_error.as_deref(),
                 snapshot.update_available.is_some(),
                 &self.config.keybinds,
+                self.config.language,
                 &self.config.palette,
             )
         };
@@ -486,6 +492,7 @@ impl ClientShellState {
                     Rect::new(0, 0, cols, rows),
                     label,
                     *status,
+                    self.config.language,
                     u16::from(has_config_diagnostic) + layout.mobile_header.height,
                     &self.config.palette,
                 ));
@@ -515,6 +522,7 @@ impl ClientShellState {
                         &mut composed,
                         Rect::new(0, 0, cols, rows),
                         notification,
+                        self.config.language,
                         self.config.toast_position,
                         u16::from(has_config_diagnostic) + lifecycle_offset,
                         &self.config.palette,
@@ -524,6 +532,7 @@ impl ClientShellState {
                         &mut composed,
                         Rect::new(0, 0, cols, rows),
                         notification,
+                        self.config.language,
                         has_config_diagnostic || lifecycle_offset > 0,
                         &self.config.palette,
                     )
@@ -620,6 +629,7 @@ impl ClientShellState {
                     Rect::new(0, 0, cols, rows),
                     label,
                     *status,
+                    self.config.language,
                     2,
                     &self.config.palette,
                 );
@@ -645,8 +655,12 @@ impl ClientShellState {
         if let Some(overlay) = self.overlay.as_ref() {
             let mut composed = frame.to_ratatui_buffer()?;
             let cursor = if let ClientShellOverlay::ContextMenu(menu) = overlay {
-                let rendered =
-                    render::render_context_menu(&mut composed, menu, &self.config.palette)?;
+                let rendered = render::render_context_menu(
+                    &mut composed,
+                    menu,
+                    self.config.language,
+                    &self.config.palette,
+                )?;
                 occlusion.cover(rendered.area);
                 self.hits.context_menu_rows = rendered.menu_rows;
                 None
@@ -656,6 +670,7 @@ impl ClientShellState {
                     self.hits.global_launcher,
                     menu,
                     snapshot,
+                    self.config.language,
                     &self.config.palette,
                 )?;
                 occlusion.cover(rendered.area);
@@ -669,6 +684,7 @@ impl ClientShellState {
                     &self.endpoints,
                     &self.active_endpoint_id,
                     &self.config.keybinds,
+                    self.config.language,
                     &self.config.palette,
                 )?;
                 occlusion.cover(rendered.area);

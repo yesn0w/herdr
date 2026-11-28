@@ -64,27 +64,67 @@ pub(super) fn render_mobile_notice_banner(
     rect
 }
 
+pub(super) fn notification_title(
+    event: &SemanticNotification,
+    language: Language,
+) -> std::borrow::Cow<'_, str> {
+    use std::borrow::Cow;
+
+    if language == Language::Chinese {
+        let translated = match event.kind {
+            SemanticNotificationKind::NeedsAttention => event
+                .title
+                .strip_suffix(" needs attention")
+                .map(|agent| format!("{agent} 等待处理")),
+            SemanticNotificationKind::Finished => event
+                .title
+                .strip_suffix(" finished")
+                .map(|agent| format!("{agent} 已完成")),
+            SemanticNotificationKind::UpdateInstalled => event
+                .title
+                .strip_suffix(" available")
+                .map(|version| format!("{version} 可更新"))
+                .or_else(|| {
+                    event
+                        .title
+                        .strip_suffix(" updated")
+                        .map(|name| format!("{name} 已更新"))
+                }),
+            SemanticNotificationKind::Custom => None,
+        };
+        if let Some(title) = translated {
+            return Cow::Owned(title);
+        }
+    }
+    Cow::Borrowed(&event.title)
+}
+
 pub(super) fn render_mobile_notification_banner(
     buffer: &mut Buffer,
     area: Rect,
     notification: &ClientVisibleNotification,
+    language: Language,
     offset_for_warning: bool,
     palette: &Palette,
 ) -> Rect {
     let event = &notification.event;
-    let title = match event.kind {
-        SemanticNotificationKind::NeedsAttention => event
-            .title
-            .strip_suffix(" needs attention")
-            .map(|agent| format!("{agent} waiting"))
-            .unwrap_or_else(|| event.title.clone()),
-        SemanticNotificationKind::Finished => event
-            .title
-            .strip_suffix(" finished")
-            .map(|agent| format!("{agent} done"))
-            .unwrap_or_else(|| event.title.clone()),
-        SemanticNotificationKind::UpdateInstalled => "update ready".to_owned(),
-        SemanticNotificationKind::Custom => event.title.clone(),
+    let title = if language == Language::Chinese {
+        notification_title(event, language).into_owned()
+    } else {
+        match event.kind {
+            SemanticNotificationKind::NeedsAttention => event
+                .title
+                .strip_suffix(" needs attention")
+                .map(|agent| format!("{agent} waiting"))
+                .unwrap_or_else(|| event.title.clone()),
+            SemanticNotificationKind::Finished => event
+                .title
+                .strip_suffix(" finished")
+                .map(|agent| format!("{agent} done"))
+                .unwrap_or_else(|| event.title.clone()),
+            SemanticNotificationKind::UpdateInstalled => "update ready".to_owned(),
+            SemanticNotificationKind::Custom => event.title.clone(),
+        }
     };
     let dot_color = match event.kind {
         SemanticNotificationKind::NeedsAttention => palette.red,
@@ -181,6 +221,7 @@ pub(super) fn render_visible_notification(
     buffer: &mut Buffer,
     area: Rect,
     notification: &ClientVisibleNotification,
+    language: Language,
     default_position: crate::config::ToastHerdrPosition,
     top_offset: u16,
     palette: &Palette,
@@ -196,7 +237,7 @@ pub(super) fn render_visible_notification(
     render_notification_card(
         buffer,
         area,
-        &event.title,
+        &notification_title(event, language),
         event.body.as_deref().unwrap_or_default(),
         event.position.unwrap_or(default_position),
         top_offset,
@@ -239,8 +280,14 @@ mod tests {
         for cell in &mut buffer.content {
             cell.set_symbol("X");
         }
-        let rect =
-            render_mobile_notification_banner(&mut buffer, area, &notification, true, &palette);
+        let rect = render_mobile_notification_banner(
+            &mut buffer,
+            area,
+            &notification,
+            Language::English,
+            true,
+            &palette,
+        );
         assert_eq!(rect, Rect::new(0, 18, 44, 1));
         let text = buffer
             .content
@@ -467,6 +514,7 @@ mod tests {
                     &mut buffer,
                     area,
                     &notification(),
+                    Language::English,
                     position,
                     1,
                     &palette,

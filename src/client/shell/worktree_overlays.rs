@@ -3,6 +3,7 @@ use super::*;
 pub(super) fn render_worktree_create_overlay(
     b: &mut Buffer,
     create: &ClientWorktreeCreateOverlay,
+    language: Language,
     p: &Palette,
 ) -> Option<OverlayRender> {
     let popup = popup(b.area, 68, 12)?;
@@ -12,7 +13,7 @@ pub(super) fn render_worktree_create_overlay(
         inner.x,
         inner.y,
         inner.width,
-        "new worktree",
+        language.text("new worktree"),
         Style::default()
             .fg(p.text)
             .bg(p.panel_bg)
@@ -23,7 +24,7 @@ pub(super) fn render_worktree_create_overlay(
         inner.x,
         inner.y + 2,
         inner.width,
-        " branch",
+        language.text(" branch"),
         Style::default().fg(p.overlay0).bg(p.panel_bg),
     );
     let input = Rect::new(inner.x, inner.y + 3, inner.width, 1);
@@ -39,7 +40,7 @@ pub(super) fn render_worktree_create_overlay(
         inner.x,
         inner.y + 5,
         inner.width,
-        " checkout",
+        language.text(" checkout"),
         Style::default().fg(p.overlay0).bg(p.panel_bg),
     );
     put_text(
@@ -56,7 +57,7 @@ pub(super) fn render_worktree_create_overlay(
             inner.x,
             inner.y + 8,
             inner.width,
-            " creating…",
+            language.text(" creating…"),
             Style::default().fg(p.accent).bg(p.panel_bg),
         );
     } else if let Some(error) = create.error.as_deref() {
@@ -76,7 +77,7 @@ pub(super) fn render_worktree_create_overlay(
     button(
         b,
         *primary,
-        " ↵ create and open ",
+        language.text(" ↵ create and open "),
         Style::default()
             .fg(p.accent_foreground())
             .bg(p.accent)
@@ -85,7 +86,7 @@ pub(super) fn render_worktree_create_overlay(
     button(
         b,
         *cancel,
-        " esc cancel ",
+        language.text(" esc cancel "),
         Style::default()
             .fg(p.text)
             .bg(p.surface0)
@@ -109,6 +110,7 @@ pub(super) fn render_worktree_create_overlay(
 pub(super) fn render_worktree_open_overlay(
     b: &mut Buffer,
     open: &ClientWorktreeOpenOverlay,
+    language: Language,
     p: &Palette,
 ) -> Option<OverlayRender> {
     let popup_height = (open.entries.len().saturating_mul(2) + 7).clamp(12, 26) as u16;
@@ -119,7 +121,7 @@ pub(super) fn render_worktree_open_overlay(
         inner.x,
         inner.y,
         inner.width,
-        "open worktree",
+        language.text("open worktree"),
         Style::default()
             .fg(p.text)
             .bg(p.panel_bg)
@@ -137,7 +139,7 @@ pub(super) fn render_worktree_open_overlay(
         } else if !open.query.is_empty() {
             format!(" / {}", open.query)
         } else {
-            " / filter worktrees".to_owned()
+            language.text(" / filter worktrees").to_owned()
         },
         Style::default()
             .fg(if open.search_focused {
@@ -148,9 +150,14 @@ pub(super) fn render_worktree_open_overlay(
             .bg(p.panel_bg),
     );
     let count = if filtered.len() == open.entries.len() {
-        format!("{} checkouts", open.entries.len())
+        format!("{} {}", open.entries.len(), language.text("checkouts"))
     } else {
-        format!("{}/{} checkouts", filtered.len(), open.entries.len())
+        format!(
+            "{}/{} {}",
+            filtered.len(),
+            open.entries.len(),
+            language.text("checkouts")
+        )
     };
     let cursor = if open.search_focused {
         text_editor::render(
@@ -245,7 +252,7 @@ pub(super) fn render_worktree_open_overlay(
             body.x,
             body.y,
             body.width,
-            " no matching worktrees",
+            language.text(" no matching worktrees"),
             Style::default().fg(p.overlay0).bg(p.panel_bg),
         );
     }
@@ -255,7 +262,7 @@ pub(super) fn render_worktree_open_overlay(
             inner.x,
             inner.bottom() - 3,
             inner.width,
-            " opening…",
+            language.text(" opening…"),
             Style::default().fg(p.accent).bg(p.panel_bg),
         );
     } else if let Some(error) = open.error.as_deref() {
@@ -275,7 +282,7 @@ pub(super) fn render_worktree_open_overlay(
     button(
         b,
         *primary,
-        " ↵ open ",
+        language.text(" ↵ open "),
         Style::default()
             .fg(p.accent_foreground())
             .bg(p.accent)
@@ -284,7 +291,7 @@ pub(super) fn render_worktree_open_overlay(
     button(
         b,
         *cancel,
-        " esc cancel ",
+        language.text(" esc cancel "),
         Style::default()
             .fg(p.text)
             .bg(p.surface0)
@@ -308,6 +315,7 @@ pub(super) fn render_worktree_open_overlay(
 pub(super) fn render_worktree_remove_overlay(
     b: &mut Buffer,
     remove: &ClientWorktreeRemoveOverlay,
+    language: Language,
     p: &Palette,
 ) -> Option<OverlayRender> {
     let popup = popup(b.area, 72, 10)?;
@@ -317,7 +325,7 @@ pub(super) fn render_worktree_remove_overlay(
         inner.x,
         inner.y,
         inner.width,
-        " delete worktree checkout?",
+        language.text(" delete worktree checkout?"),
         Style::default()
             .fg(p.red)
             .bg(p.panel_bg)
@@ -328,7 +336,7 @@ pub(super) fn render_worktree_remove_overlay(
         inner.x,
         inner.y + 1,
         inner.width,
-        " This removes the checkout folder:",
+        language.text(" This removes the checkout folder:"),
         Style::default().fg(p.text).bg(p.panel_bg),
     );
     put_text(
@@ -344,7 +352,7 @@ pub(super) fn render_worktree_remove_overlay(
         inner.x,
         inner.y + 3,
         inner.width,
-        " The branch is not deleted. The Herdr workspace will close.",
+        language.text(" The branch is not deleted. The Herdr workspace will close."),
         Style::default().fg(p.text).bg(p.panel_bg),
     );
     if remove.force_confirmation {
@@ -353,7 +361,7 @@ pub(super) fn render_worktree_remove_overlay(
             inner.x,
             inner.y + 4,
             inner.width,
-            " Dirty or untracked files will be permanently deleted.",
+            language.text(" Dirty or untracked files will be permanently deleted."),
             Style::default().fg(p.red).bg(p.panel_bg),
         );
     }
@@ -363,7 +371,7 @@ pub(super) fn render_worktree_remove_overlay(
             inner.x,
             inner.y + 5,
             inner.width,
-            " removing…",
+            language.text(" removing…"),
             Style::default().fg(p.accent).bg(p.panel_bg),
         );
     } else if let Some(error) = remove.error.as_deref() {
@@ -384,9 +392,9 @@ pub(super) fn render_worktree_remove_overlay(
         b,
         *primary,
         if remove.force_confirmation {
-            " ↵ delete anyway "
+            language.text(" ↵ delete anyway ")
         } else {
-            " ↵ remove "
+            language.text(" ↵ remove ")
         },
         Style::default()
             .fg(p.fill_foreground())
@@ -396,7 +404,7 @@ pub(super) fn render_worktree_remove_overlay(
     button(
         b,
         *cancel,
-        " esc cancel ",
+        language.text(" esc cancel "),
         Style::default()
             .fg(p.text)
             .bg(p.surface0)

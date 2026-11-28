@@ -276,10 +276,12 @@ pub(super) fn online_agent_targets(
 }
 
 pub(super) fn navigator_rows(
+    language: Language,
     endpoints: &[ClientShellEndpoint],
     active_endpoint_id: &ClientEndpointId,
     navigator: &ClientNavigatorOverlay,
 ) -> Vec<ClientNavigatorRow> {
+    let terminal_label = language.text("terminal");
     let query = navigator.query.trim().to_lowercase();
     let filter = |status| match navigator.filter {
         Some(ClientNavigatorFilter::Blocked) => status == crate::api::schema::AgentStatus::Blocked,
@@ -369,12 +371,16 @@ pub(super) fn navigator_rows(
                             match name.or(tab_name).or(title) {
                                 Some(label) => label.to_owned(),
                                 None if multiple_tabs => {
-                                    format!("{} · {}", agent_kind.unwrap_or("terminal"), tab.label)
+                                    format!(
+                                        "{} · {}",
+                                        agent_kind.unwrap_or(terminal_label),
+                                        tab.label
+                                    )
                                 }
                                 None => workspace.label.clone(),
                             }
                         } else {
-                            let pane_name = name.or(title).or(agent_kind).unwrap_or("terminal");
+                            let pane_name = name.or(title).or(agent_kind).unwrap_or(terminal_label);
                             match tab_name {
                                 Some(tab_name) if tab_name != pane_name => {
                                     format!("{tab_name} · {pane_name} · {}", index + 1)
